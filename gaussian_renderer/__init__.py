@@ -97,6 +97,7 @@ def render_ir(viewpoint_camera, pc : GaussianModel, pipe, bg_color : torch.Tenso
         sh_degree=pc.active_sh_degree,
         campos=viewpoint_camera.camera_center,
         prefiltered=False,
+        super_gaussian_order=getattr(pipe, "super_gaussian_order", 2.0),  # single-layer ironing
         debug=pipe.debug
     )
 
@@ -118,7 +119,7 @@ def render_ir(viewpoint_camera, pc : GaussianModel, pipe, bg_color : torch.Tenso
     
     features = torch.cat([base_color, roughness], dim=-1)
 
-    contrib, rendered_image, rendered_features, radii, allmap = rasterizer(
+    contrib, rendered_image, rendered_features, radii, allmap, surfel_contrib = rasterizer(
         means3D = means3D,
         means2D = means2D,
         shs = shs,

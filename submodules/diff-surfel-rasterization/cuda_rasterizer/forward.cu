@@ -287,7 +287,9 @@ renderCUDA(
 	const float* __restrict__ bg_color,          // 背景颜色
 	float* __restrict__ out_color,               // 输出颜色
 	float* __restrict__ out_feature,         // //额外特征输出
-	float* __restrict__ out_others               // 其他辅助输出
+	float* __restrict__ out_others,              // 其他辅助输出
+	float* __restrict__ out_contrib,             // single-layer: per-Gaussian max contribution (vis-prune)
+	float super_gaussian_order                   // single-layer: global super-Gaussian footprint order
 )
 {
 	// Identify current tile and associated min/max pixel range.
@@ -330,6 +332,7 @@ renderCUDA(
 	float D = { 0 }, D2 = {0}; // 初始化深度
 	float M1 = {0}; // 初始化M1
 	float M2 = {0}; // 初始化M2
+	float alpha_m2 = {0}; // single-layer: sum of squared compositing weights
 	float distortion = {0}; // 初始化失真
 	float median_depth = {0}; // 初始化中值深度
 	float median_contributor = {-1}; // 初始化中值贡献者数量
@@ -385,7 +388,7 @@ renderCUDA(
 			float normal[3] = {nor_o.x, nor_o.y, nor_o.z}; // 获取法线
 			float opa = nor_o.w; // 获取不透明度
 
-			float power = -0.5f * rho; // 计算power
+			float power = super_gaussian_power(rho, super_gaussian_order); // single-layer: super-Gaussian falloff (order 2 == standard)
 			if (power > 0.0f)
 				continue; // 如果power大于0，则跳过
 
@@ -405,6 +408,7 @@ renderCUDA(
 
 			float w = alpha * T; // 计算权重w
 #if RENDER_AXUTILITY
+			alpha_m2 += w * w; // single-layer: accumulate sum w_i^2
 			// Render depth distortion map
 			// Efficient implementation of distortion loss, see 2DGS' paper appendix.
 			float A = 1 - T;
@@ -430,6 +434,7 @@ renderCUDA(
 			for (int ch = 0; ch < S; ch++)
 				F[ch] += features[collected_id[j] * S + ch] * w;
 
+			atomicMaxFloatPositive(&out_contrib[collected_id[j]], w); // single-layer: per-Gaussian max contribution
 
 			T = test_T; // 更新透明度T
 
@@ -459,6 +464,7 @@ renderCUDA(
 		for (int ch = 0; ch < 3; ch++) out_others[pix_id + (NORMAL_OFFSET + ch) * H * W] = N[ch]; // 存储法线
 		out_others[pix_id + MIDDEPTH_OFFSET * H * W] = D2; // 存储中值深度
 		out_others[pix_id + DISTORTION_OFFSET * H * W] = distortion; // 存储失真
+		out_others[pix_id + M2_LAYER_OFFSET * H * W] = alpha_m2; // single-layer: sum w_i^2 -> N_eff
 #endif
 	}
 }
@@ -481,7 +487,9 @@ void FORWARD::render(
 	const float* bg_color,
 	float* out_color,
 	float* out_feature,
-	float* out_others)
+	float* out_others,
+	float* out_contrib,
+	float super_gaussian_order)
 {
 	renderCUDA<NUM_CHANNELS> << <grid, block >> > (
 		ranges,
@@ -499,7 +507,9 @@ void FORWARD::render(
 		bg_color,
 		out_color,
 		out_feature,
-		out_others);
+		out_others,
+		out_contrib,
+		super_gaussian_order);
 }
 
 void FORWARD::preprocess(int P, int D, int M,

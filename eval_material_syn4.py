@@ -45,6 +45,7 @@ if __name__ == '__main__':
 
     # load gaussians
     gaussians = GaussianModel(3)
+    gaussians.super_gaussian_order = pipe.super_gaussian_order
     
     if args.iteration < 0:
         loaded_iter = searchForMaxIteration(os.path.join(args.model_path, "point_cloud"))

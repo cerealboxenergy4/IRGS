@@ -15,4 +15,4 @@ eval
 snapshot_bw.dump
 total_results
 outputs
-composite/
+composite/*.egg-info/

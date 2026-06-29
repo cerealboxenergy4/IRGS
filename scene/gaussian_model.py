@@ -113,6 +113,7 @@ class GaussianModel:
         
         self.gaussian_tracer = GaussianTracer(transmittance_min=0.03)
         self.alpha_min = 1 / 255
+        self.super_gaussian_order = 2.0  # set from pipe.super_gaussian_order; 2.0 == standard Gaussian
         
         self.FG_LUT = torch.from_numpy(np.fromfile("assets/bsdf_256_256.bin", dtype=np.float32).reshape(1, 256, 256, 2)).cuda()
         
@@ -715,7 +716,7 @@ class GaussianModel:
             normals_raw, positive = flip_align_view(normals_raw, means3D - camera_center)
         normals = safe_normalize(normals_raw)
         
-        color, normal, feature, depth, alpha = self.gaussian_tracer.trace(rays_o, rays_d, means3D, opacity, ru, rv, normals, features, shs, alpha_min=self.alpha_min, deg=self.active_sh_degree, back_culling=back_culling)
+        color, normal, feature, depth, alpha = self.gaussian_tracer.trace(rays_o, rays_d, means3D, opacity, ru, rv, normals, features, shs, alpha_min=self.alpha_min, deg=self.active_sh_degree, back_culling=back_culling, super_gaussian_order=self.super_gaussian_order)
         
         alpha_ = alpha[..., None]
         color = torch.where(alpha_ < 1 - self.gaussian_tracer.transmittance_min, color, color / alpha_)

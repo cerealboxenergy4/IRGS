@@ -4,23 +4,24 @@ from surfel_tracer import _C
 
 class _GaussianTrace(torch.autograd.Function):
     @staticmethod
-    def forward(ctx, bvh, rays_o, rays_d, gs_idxs, means3D, opacity, ru, rv, normals, features, shs, alpha_min, transmittance_min, deg, back_culling):    
+    def forward(ctx, bvh, rays_o, rays_d, gs_idxs, means3D, opacity, ru, rv, normals, features, shs, alpha_min, transmittance_min, deg, back_culling, super_gaussian_order):
         color = torch.zeros_like(rays_o)
         normal = torch.zeros_like(rays_o)
         feature = torch.zeros(*rays_o.shape[:-1], features.shape[-1], device=rays_o.device, dtype=rays_o.dtype)
         depth = torch.zeros_like(rays_o[:, 0])
         alpha = torch.zeros_like(rays_o[:, 0])
         bvh.trace_forward(
-            rays_o, rays_d, gs_idxs, means3D, opacity, ru, rv, normals, features, shs, 
-            color, normal, feature, depth, alpha, 
-            alpha_min, transmittance_min, deg, back_culling
+            rays_o, rays_d, gs_idxs, means3D, opacity, ru, rv, normals, features, shs,
+            color, normal, feature, depth, alpha,
+            alpha_min, transmittance_min, deg, back_culling, super_gaussian_order
         )
-        
+
         ctx.alpha_min = alpha_min
         ctx.transmittance_min = transmittance_min
         ctx.deg = deg
         ctx.bvh = bvh
         ctx.back_culling = back_culling
+        ctx.super_gaussian_order = super_gaussian_order
         ctx.save_for_backward(rays_o, rays_d, gs_idxs, means3D, opacity, ru, rv, normals, features, shs, color, normal, feature, depth, alpha)
         return color, normal, feature, depth, alpha
 
@@ -42,7 +43,7 @@ class _GaussianTrace(torch.autograd.Function):
             color, normal, feature, depth, alpha, 
             grad_rays_o, grad_rays_d, grad_means3D, grad_opacity, grad_ru, grad_rv, grad_normals, grad_features, grad_shs,
             grad_out_color, grad_out_normal, grad_out_feature, grad_out_depth, grad_out_alpha,
-            ctx.alpha_min, ctx.transmittance_min, ctx.deg, ctx.back_culling
+            ctx.alpha_min, ctx.transmittance_min, ctx.deg, ctx.back_culling, ctx.super_gaussian_order
         )
         
         grads = (
@@ -61,6 +62,7 @@ class _GaussianTrace(torch.autograd.Function):
             None,
             None,
             None,
+            None,  # super_gaussian_order
         )
 
         return grads
@@ -81,7 +83,7 @@ class GaussianTracer():
         self.gs_idxs = gs_idxs.int()
         self.impl.update_bvh(vertices_b[faces_b])
 
-    def trace(self, rays_o, rays_d, means3D, opacity, ru, rv, normals, features, shs, alpha_min, deg=3, back_culling=False):
+    def trace(self, rays_o, rays_d, means3D, opacity, ru, rv, normals, features, shs, alpha_min, deg=3, back_culling=False, super_gaussian_order=2.0):
         rays_o = rays_o.contiguous()
         rays_d = rays_d.contiguous()
         means3D = means3D.contiguous()
@@ -111,7 +113,7 @@ class GaussianTracer():
         rays_o_ = rays_o[mask]
         rays_d_ = rays_d[mask]
         if not rays_o_.shape[0] == 0:
-            color[mask], normal[mask], feature[mask], depth[mask], alpha[mask] = _GaussianTrace.apply(self.impl, rays_o_, rays_d_, self.gs_idxs, means3D, opacity, ru, rv, normals, features, shs, alpha_min, self.transmittance_min, deg, back_culling)
+            color[mask], normal[mask], feature[mask], depth[mask], alpha[mask] = _GaussianTrace.apply(self.impl, rays_o_, rays_d_, self.gs_idxs, means3D, opacity, ru, rv, normals, features, shs, alpha_min, self.transmittance_min, deg, back_culling, super_gaussian_order)
 
         color = color.view(*prefix, 3)
         normal = normal.view(*prefix, 3)

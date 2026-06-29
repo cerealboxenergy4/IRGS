@@ -73,8 +73,8 @@ extern "C" __global__ void __raygen__rg() {
 				float d_g = glm::dot(n, ray_d);
 				float d = -o_g * d_g / max(1e-6f, d_g * d_g);
 				glm::vec3 pos = ray_o + d * ray_d - mean3D;
-				glm::vec2 p_g = {glm::dot(ru, pos), glm::dot(rv, pos)}; 
-				float alpha = min(0.99, o * __expf(-0.5f * glm::dot(p_g, p_g)));
+				glm::vec2 p_g = {glm::dot(ru, pos), glm::dot(rv, pos)};
+				float alpha = min(0.99, o * __expf(super_gaussian_power(glm::dot(p_g, p_g), params.super_gaussian_order)));
 
 				if (alpha<params.alpha_min) continue;
 

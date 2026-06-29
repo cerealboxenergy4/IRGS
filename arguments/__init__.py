@@ -62,6 +62,7 @@ class ModelParams(ParamGroup):
         self._source_path = ""
         self._model_path = ""
         self._images = "images"
+        self.init_ply = ""
 
         # Device Settings
         self.data_device = "cuda"
@@ -94,6 +95,10 @@ class PipelineParams(ParamGroup):
         self.diffuse_sample_num = 256
         self.specular_sample_num = 0
         self.light_t_min = 0.05
+        # Super-Gaussian footprint order for the 2D Gaussian ray tracer (2.0 == standard Gaussian).
+        # Set to the order our Part-1 ironed geometry was trained with (e.g. 3.0) so the tracer "sees"
+        # the sharpened footprint. Default 2.0 keeps stock IRGS / vanilla geometry bit-identical.
+        self.super_gaussian_order = 2.0
         
         self.wo_indirect = False
         self.wo_indirect_relight = False
@@ -128,7 +133,21 @@ class OptimizationParams(ParamGroup):
         self.lambda_normal_smooth = 0.01
         self.lambda_depth_smooth = 0.0
         self.lambda_mask_entropy = 0.01
-        
+
+        # ---- single-layer ironing (ported from single-layer-surfel Part 1) ----
+        self.lambda_single = 0.0            # 0 = ironing off; ironed point e.g. 0.004
+        self.single_warmup_iters = 15_000   # loss off until here (let Ref-Gaussian geometry/normals settle)
+        self.single_ramp_iters = 3_000      # ramp lambda 0->full over this many iters
+        self.single_until_iter = 0          # 0 = hold to end (no decay)
+        self.single_decay_iters = 0
+        self.single_alpha_thresh = 0.5      # foreground gate on rendered alpha
+        # visibility prune (per-Gaussian max-contribution based)
+        self.visibility_prune_interval = 0  # 0 = off
+        self.visibility_prune_from_iter = 15_000
+        self.visibility_prune_until_iter = 30_000
+        self.visibility_prune_thresh = 0.05
+        self.visibility_prune_max_fraction = 0.0
+
         self.lambda_base_color_smooth = 0.0
         self.lambda_roughness_smooth = 0.0
         self.lambda_metallic_smooth = 0.0

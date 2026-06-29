@@ -21,6 +21,8 @@ from utils.refl_utils import  get_specular_color_surfel, get_full_color_volume, 
 from utils.graphics_utils import rgb_to_srgb, srgb_to_rgb
 import numpy as np
 
+M2_LAYER_OFFSET = 7  # single-layer: out_others channel holding sum w_i^2 (must match cuda_rasterizer/auxiliary.h)
+
 
 
 def compute_2dgs_normal_and_regularizations(allmap, viewpoint_camera, pipe):
@@ -94,6 +96,7 @@ def render_initial(viewpoint_camera, pc : RefGaussianModel, pipe, bg_color : tor
         sh_degree=pc.active_sh_degree,
         campos=viewpoint_camera.camera_center,
         prefiltered=False,
+        super_gaussian_order=getattr(pipe, "super_gaussian_order", 2.0),  # single-layer ironing
         debug=pipe.debug
     )
 
@@ -143,7 +146,7 @@ def render_initial(viewpoint_camera, pc : RefGaussianModel, pipe, bg_color : tor
     else:
         colors_precomp = override_color
         
-    contrib, rendered_image, rendered_features, radii, allmap = rasterizer(
+    contrib, rendered_image, rendered_features, radii, allmap, surfel_contrib = rasterizer(
         means3D = means3D,
         means2D = means2D,
         shs = shs,
@@ -174,6 +177,8 @@ def render_initial(viewpoint_camera, pc : RefGaussianModel, pipe, bg_color : tor
         'rend_dist': render_dist,
         'surf_depth': surf_depth,
         'surf_normal': surf_normal,
+        'surfel_contrib': surfel_contrib,           # single-layer: per-Gaussian max contribution (vis-prune)
+        'rend_alpha_m2': allmap[M2_LAYER_OFFSET:M2_LAYER_OFFSET+1],  # single-layer: sum w_i^2 -> N_eff
     }
 
     return rets
@@ -210,6 +215,7 @@ def render_surfel(viewpoint_camera, pc : RefGaussianModel, pipe, bg_color : torc
         sh_degree=pc.active_sh_degree,
         campos=viewpoint_camera.camera_center,
         prefiltered=False,
+        super_gaussian_order=getattr(pipe, "super_gaussian_order", 2.0),  # single-layer ironing
         debug=pipe.debug
     )
 
@@ -274,7 +280,7 @@ def render_surfel(viewpoint_camera, pc : RefGaussianModel, pipe, bg_color : torc
     sh2indirect = eval_sh(3, shs_indirect, reflection)
     indirect = torch.clamp_min(sh2indirect, 0.0)
 
-    contrib, rendered_image, rendered_features, radii, allmap = rasterizer(
+    contrib, rendered_image, rendered_features, radii, allmap, surfel_contrib = rasterizer(
         means3D = means3D,
         means2D = means2D,
         shs = shs,
@@ -329,6 +335,8 @@ def render_surfel(viewpoint_camera, pc : RefGaussianModel, pipe, bg_color : torc
             "viewspace_points": means2D,
             "visibility_filter" : radii > 0,
             "radii": radii,
+            'surfel_contrib': surfel_contrib,           # single-layer: per-Gaussian max contribution
+            'rend_alpha_m2': allmap[M2_LAYER_OFFSET:M2_LAYER_OFFSET+1],  # single-layer: sum w_i^2 -> N_eff
             ## normal, accum alpha, dist, depth map
             'rend_alpha': render_alpha,
             'rend_normal': render_normal,
@@ -372,6 +380,7 @@ def render_surfel2(viewpoint_camera, pc : RefGaussianModel, pipe, bg_color : tor
         sh_degree=pc.active_sh_degree,
         campos=viewpoint_camera.camera_center,
         prefiltered=False,
+        super_gaussian_order=getattr(pipe, "super_gaussian_order", 2.0),  # single-layer ironing
         debug=pipe.debug
     )
 
@@ -430,7 +439,7 @@ def render_surfel2(viewpoint_camera, pc : RefGaussianModel, pipe, bg_color : tor
     
     normals = pc.get_normal(scaling_modifier, dir_pp_normalized)
     
-    contrib, rendered_image, rendered_features, radii, allmap = rasterizer(
+    contrib, rendered_image, rendered_features, radii, allmap, surfel_contrib = rasterizer(
         means3D = means3D,
         means2D = means2D,
         shs = shs,
@@ -532,6 +541,7 @@ def render_volume(viewpoint_camera, pc : RefGaussianModel, pipe, bg_color : torc
         sh_degree=pc.active_sh_degree,
         campos=viewpoint_camera.camera_center,
         prefiltered=False,
+        super_gaussian_order=getattr(pipe, "super_gaussian_order", 2.0),  # single-layer ironing
         debug=pipe.debug
     )
 
@@ -599,7 +609,7 @@ def render_volume(viewpoint_camera, pc : RefGaussianModel, pipe, bg_color : torc
     else:
         features = torch.cat((roughness, metallic, diffuse, specular, base_color), dim=-1)
 
-    contrib, rendered_image, rendered_features, radii, allmap = rasterizer(
+    contrib, rendered_image, rendered_features, radii, allmap, surfel_contrib = rasterizer(
         means3D = means3D,
         means2D = means2D,
         shs = shs,
@@ -652,6 +662,8 @@ def render_volume(viewpoint_camera, pc : RefGaussianModel, pipe, bg_color : torc
             "viewspace_points": means2D,
             "visibility_filter" : radii > 0,
             "radii": radii,
+            'surfel_contrib': surfel_contrib,           # single-layer: per-Gaussian max contribution
+            'rend_alpha_m2': allmap[M2_LAYER_OFFSET:M2_LAYER_OFFSET+1],  # single-layer: sum w_i^2 -> N_eff
             ## normal, accum alpha, dist, depth map
             'rend_alpha': render_alpha,
             'rend_normal': render_normal,

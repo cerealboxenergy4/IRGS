@@ -45,7 +45,8 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations, checkpoi
     
     gaussians = GaussianModel(dataset.sh_degree)
     set_gaussian_para(gaussians, opt)
-    
+    gaussians.super_gaussian_order = pipe.super_gaussian_order
+
     scene = Scene(dataset, gaussians)
     gaussians.training_setup(opt)
     if checkpoint:

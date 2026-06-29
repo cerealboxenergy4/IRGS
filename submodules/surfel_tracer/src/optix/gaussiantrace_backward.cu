@@ -90,7 +90,8 @@ extern "C" __global__ void __raygen__rg() {
 				glm::vec3 pos = ray_o + d * ray_d - mean3D;
 				glm::vec2 p_g = {glm::dot(ru, pos), glm::dot(rv, pos)}; 
 
-				float G = __expf(-0.5f * glm::dot(p_g, p_g));
+				float rho = glm::dot(p_g, p_g);
+				float G = __expf(super_gaussian_power(rho, params.super_gaussian_order));
 				float alpha = min(0.99, o * G);
 				if (alpha<params.alpha_min) continue;
 
@@ -130,7 +131,9 @@ extern "C" __global__ void __raygen__rg() {
 				computeColorFromSH_backward(params.deg, ray_d, params.shs + gs_idx * params.max_coeffs, dL_dc, dL_dray_d, params.grad_shs + gs_idx * params.max_coeffs);
 				float dL_do = dL_dalpha * G;
 				float dL_dG = dL_dalpha * o;
-				glm::vec2 dL_dpg = -dL_dG * G * p_g;
+				// dG/dp_g = -G * k * p_g, with k = (order/2)*rho^(order/2-1); k==1 at order 2.
+				float k = super_gaussian_grad_k(rho, params.super_gaussian_order);
+				glm::vec2 dL_dpg = -dL_dG * G * k * p_g;
 				glm::vec3 dL_dru = dL_dpg.x * pos;
 				glm::vec3 dL_drv = dL_dpg.y * pos;
 				glm::vec3 dL_dpos = dL_dpg.x * ru + dL_dpg.y * rv;

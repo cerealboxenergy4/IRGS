@@ -42,6 +42,7 @@ struct Gaussiantrace_backward {
 		int max_coeffs;
 		int S;
 		bool back_culling;
+		float super_gaussian_order;
 		OptixTraversableHandle handle;
 	};
 
